@@ -43,3 +43,6 @@ public sealed class ShutdownClock(TimeSpan grace, DateTimeOffset startedAt)
 }
 
 public sealed record BridgeBeat(string Id);
+
+/// <summary>Which project a server serves (null for the single shared server) and the settings stamp it started with.</summary>
+public sealed record ServerIdentity(string? Root, string? SettingsStamp);

@@ -18,10 +18,15 @@ public sealed class McpBridge(ServerOptions server, string serverDll, TextWriter
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly SemaphoreSlim _stdout = new(1, 1);
     private readonly SemaphoreSlim _starting = new(1, 1);
+    // The start lock stays on the project's first candidate port even after the bridge settles on another port.
+    private readonly int _lockPort = server.BaseUri.Port;
+
+    private enum Probe { Free, Ours, Stale, Other }
 
     public async Task<int> RunAsync(Stream input, Stream output, CancellationToken cancellationToken)
     {
         var writer = new StreamWriter(output, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+        if (server.Project is not null && ReadRecordedPort() is { } recorded) server.Url = $"http://127.0.0.1:{recorded}";
         await TryEnsureServerAsync(cancellationToken);
         using var heartbeat = new CancellationTokenSource();
         var beating = HeartbeatAsync(heartbeat.Token);
@@ -145,7 +150,7 @@ public sealed class McpBridge(ServerOptions server, string serverDll, TextWriter
 
     private async Task EnsureServerAsync(CancellationToken token)
     {
-        if (await IsListeningAsync(token)) return;
+        if (await ProbeAsync(token) == Probe.Ours) return;
         await _starting.WaitAsync(token);
         FileStream? startLock = null;
         try
@@ -153,12 +158,16 @@ public sealed class McpBridge(ServerOptions server, string serverDll, TextWriter
             // One machine-wide start at a time, so two clients opening together still get a single server.
             // A file lock works across processes and, unlike a mutex, is not tied to the thread that took it.
             startLock = await AcquireStartLockAsync(token);
-            if (await IsListeningAsync(token)) return;
+            if (!await SelectServerAsync(token)) return;
             if (!StartViaScheduledTask()) StartDirectly();
             var deadline = DateTime.UtcNow.AddSeconds(server.StartTimeoutSeconds);
             while (DateTime.UtcNow < deadline)
             {
-                if (await IsListeningAsync(token)) return;
+                if (await ProbeAsync(token) == Probe.Ours)
+                {
+                    RecordPort();
+                    return;
+                }
                 await Task.Delay(200, token);
             }
             throw new TimeoutException($"SourceTrail server did not start listening on {server.BaseUri} within {server.StartTimeoutSeconds}s.");
@@ -170,9 +179,97 @@ public sealed class McpBridge(ServerOptions server, string serverDll, TextWriter
         }
     }
 
+    // Decides where the server runs; true means one must be started at server.Url. The shared server (no project) keeps
+    // its single address. A project tries its recorded port, then its candidates: its own server is used, a free port is
+    // taken, and another project's server or another program's port is skipped. A server of this project started with
+    // an older .sourcetrail.json is stopped so the new settings take effect.
+    private async Task<bool> SelectServerAsync(CancellationToken token)
+    {
+        if (server.Project is null) return !await IsListeningAsync(token);
+        var ports = new List<int>();
+        if (ReadRecordedPort() is { } recorded) ports.Add(recorded);
+        ports.AddRange(ServerOptions.ProjectPortCandidates(server.Project).Where(port => !ports.Contains(port)));
+        foreach (var port in ports)
+        {
+            server.Url = $"http://127.0.0.1:{port}";
+            switch (await ProbeAsync(token))
+            {
+                case Probe.Ours:
+                    RecordPort();
+                    return false;
+                case Probe.Free:
+                    return true;
+                case Probe.Stale:
+                    log.WriteLine($"SourceTrail bridge: {ProjectSettings.FileName} changed; restarting the server for '{server.Project}'.");
+                    await PostQuietlyAsync("bridge/shutdown", token);
+                    var deadline = DateTime.UtcNow.AddSeconds(server.StartTimeoutSeconds);
+                    while (DateTime.UtcNow < deadline)
+                    {
+                        if (!await IsListeningAsync(token)) return true;
+                        await Task.Delay(200, token);
+                    }
+                    throw new TimeoutException($"SourceTrail server on {server.BaseUri} did not stop for the settings change.");
+            }
+        }
+        throw new InvalidOperationException(
+            $"No free port for '{server.Project}' in {ServerOptions.FirstProjectPort}-{ServerOptions.FirstProjectPort + ServerOptions.ProjectPortCount - 1}.");
+    }
+
+    // The shared server is identified by its port alone. A project server must answer /bridge/identity with this project;
+    // anything else on the port (another project, an older server without the endpoint, another program) is not ours.
+    private async Task<Probe> ProbeAsync(CancellationToken token)
+    {
+        if (!await IsListeningAsync(token)) return Probe.Free;
+        if (server.Project is null) return Probe.Ours;
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            using var response = await _http.GetAsync(new Uri(server.BaseUri, "bridge/identity"), timeout.Token);
+            if (!response.IsSuccessStatusCode) return Probe.Other;
+            var identity = await response.Content.ReadFromJsonAsync<ServerIdentity>(timeout.Token);
+            if (!string.Equals(identity?.Root, server.Project, StringComparison.OrdinalIgnoreCase)) return Probe.Other;
+            return identity!.SettingsStamp == ProjectSettings.SettingsStamp(server.Project) ? Probe.Ours : Probe.Stale;
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or NotSupportedException ||
+            error is OperationCanceledException && !token.IsCancellationRequested)
+        {
+            return Probe.Other;
+        }
+    }
+
+    // The port a project's server last ran on, so later bridges find it before probing the candidate range.
+    private string? RecordedPortFile => server.Project is null ? null : System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SourceTrail", "projects",
+        ServerOptions.ProjectTaskName(server.Project)["SourceTrail\\".Length..] + ".port");
+
+    private int? ReadRecordedPort()
+    {
+        try
+        {
+            return RecordedPortFile is { } file && File.Exists(file) && int.TryParse(File.ReadAllText(file).Trim(), out var port) &&
+                port >= ServerOptions.FirstProjectPort && port < ServerOptions.FirstProjectPort + ServerOptions.ProjectPortCount ? port : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private void RecordPort()
+    {
+        if (RecordedPortFile is not { } file) return;
+        try
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, server.BaseUri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            log.WriteLine($"SourceTrail bridge: could not record the server port: {error.Message}");
+        }
+    }
+
     private async Task<FileStream> AcquireStartLockAsync(CancellationToken token)
     {
-        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"sourcetrail-start-{server.BaseUri.Port}.lock");
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"sourcetrail-start-{_lockPort}.lock");
         var deadline = DateTime.UtcNow.AddSeconds(server.StartTimeoutSeconds);
         while (true)
         {
@@ -211,15 +308,17 @@ public sealed class McpBridge(ServerOptions server, string serverDll, TextWriter
     private void EnsureLaunchTask()
     {
         if (LauncherPath is not { } launcher) return;
+        var arguments = TaskArguments;
         if (RunSchtasks(out var current, "/Query", "/TN", server.LaunchTask, "/XML") == 0)
         {
             if (!LaunchTask.IsManaged(current)) return;
-            if (string.Equals(LaunchTask.CommandOf(current), launcher, StringComparison.OrdinalIgnoreCase)) return;
+            if (string.Equals(LaunchTask.CommandOf(current), launcher, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(LaunchTask.ArgumentsOf(current), arguments, StringComparison.Ordinal)) return;
         }
         var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"sourcetrail-task-{Guid.NewGuid():N}.xml");
         try
         {
-            File.WriteAllText(file, LaunchTask.Build(launcher, $"{Environment.UserDomainName}\\{Environment.UserName}"), Encoding.Unicode);
+            File.WriteAllText(file, LaunchTask.Build(launcher, $"{Environment.UserDomainName}\\{Environment.UserName}", arguments), Encoding.Unicode);
             var created = RunSchtasks(out var output, "/Create", "/TN", server.LaunchTask, "/XML", file, "/F") == 0;
             log.WriteLine(created ? $"SourceTrail bridge: registered scheduled task '{server.LaunchTask}' for {launcher}."
                 : $"SourceTrail bridge: could not register scheduled task '{server.LaunchTask}': {output.Trim()}");
@@ -243,12 +342,17 @@ public sealed class McpBridge(ServerOptions server, string serverDll, TextWriter
         return process.ExitCode;
     }
 
+    // The shared server's task reads its address from appsettings.json; a project server's task carries port and project.
+    private string TaskArguments => server.Project is null ? LaunchTask.ServerArguments
+        : LaunchTask.ProjectServerArguments(server.Url, server.Path, server.Project);
+
     private void StartDirectly()
     {
         // The launcher is a GUI-subsystem program, so neither it nor the server it starts opens a console window.
         var launcher = LauncherPath;
         var host = launcher ?? Environment.ProcessPath ?? "dotnet";
-        var arguments = $"{LaunchTask.ServerArguments} --Server:Url={server.Url} --Server:Path={server.Path}";
+        var arguments = server.Project is null ? $"{LaunchTask.ServerArguments} --Server:Url={server.Url} --Server:Path={server.Path}"
+            : LaunchTask.ProjectServerArguments(server.Url, server.Path, server.Project);
         if (launcher is null) arguments = $"\"{serverDll}\" {arguments}";
         // Shell execution does not inherit this bridge's stdio handles, so the client's pipes close when the bridge exits.
         Process.Start(new ProcessStartInfo(host, arguments) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden,

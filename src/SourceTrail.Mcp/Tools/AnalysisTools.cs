@@ -12,7 +12,7 @@ namespace SourceTrail.Mcp.Tools;
 [McpServerToolType]
 public sealed class AnalysisTools(ICodeAnalyzer code,
     ILogger<AnalysisTools> logger, AnalysisOptions options, SemaphoreSlim executionGate, ServerOptions server,
-    DatabaseAnalyzer? database = null)
+    DatabaseAnalyzer? database = null, ProjectContext? project = null)
 {
     [McpServerTool(Name = "load_solution", ReadOnly = true, Destructive = false), Description("Indexes an existing absolute source folder or .sln directory using files and C# syntax only. No compiler, MSBuild, project evaluation or reference DLL loading. Returns source-index state; CompilationErrors is not evaluated. Disabled on the shared HTTP server unless Server:AllowTargetChanges=true, because it changes the target for every client.")]
     public Task<SolutionState> LoadSolution(string solutionPath, CancellationToken cancellationToken)
@@ -22,7 +22,13 @@ public sealed class AnalysisTools(ICodeAnalyzer code,
     }
 
     [McpServerTool(Name = "get_analysis_status", ReadOnly = true, Destructive = false), Description("Returns source-index state and syntax/read diagnostics. Ready means indexing completed, not successful compilation. The configured folder/solution is indexed on first declaration search.")]
-    public SolutionState GetAnalysisStatus() => code.Status();
+    public SolutionState GetAnalysisStatus()
+    {
+        var status = code.Status();
+        return project is { Root: not null, SourceSkipped: true } && status.SolutionPath is null
+            ? status with { Diagnostics = [.. status.Diagnostics, new AnalysisDiagnostic("Warning", ProjectSettings.SkippedSourceHint(project))] }
+            : status;
+    }
 
     [McpServerTool(Name = "reload_solution", ReadOnly = true, Destructive = false), Description("Reconciles source files with the index. IDs for unchanged declarations remain stable. No compiler or MSBuild.")]
     public Task<SolutionState> ReloadSolution(CancellationToken cancellationToken) =>

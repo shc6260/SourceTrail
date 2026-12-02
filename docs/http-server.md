@@ -35,6 +35,35 @@ DLL을 인수 없이 실행하면 HTTP 서버로 시작합니다. 시작 로그(
 - **서버를 켜지 못하면** 브리지는 종료하지 않고 요청에 JSON-RPC 오류(`SourceTrail server unavailable`)를 반환합니다. 다음 요청에서 다시 시도합니다.
 - 브리지는 요청을 전달만 하므로 색인을 메모리에 올리지 않습니다. stdout에는 JSON-RPC 메시지만 쓰고 진단은 stderr로 보냅니다.
 
+## 프로젝트별 서버 (`--project`)
+
+브리지 등록에 `--project .`을 붙이면 클라이언트를 연 폴더(브리지의 작업 폴더)가 분석 대상이 되고, **프로젝트마다 서버가 따로** 뜹니다. 같은 저장소의 사본 두 개처럼 여러 프로젝트를 동시에 열어도 서로의 결과가 섞이지 않습니다. `--project`가 없으면 위의 공유 서버 하나로 동작합니다.
+
+```text
+브리지 시작 (작업 폴더 = C:\dev\app)
+→ 이 프로젝트가 마지막에 쓴 포트(%LOCALAPPDATA%\SourceTrail\projects\*.port), 이어서 경로로 정한 3921~3999 포트를 차례로 확인
+   - /bridge/identity가 이 프로젝트면 연결
+   - 다른 프로젝트·다른 프로그램의 포트면 건너뜀
+   - 빈 포트면 작업 'SourceTrail\C--dev-app'으로 그 포트에 서버 실행
+→ 이 프로젝트 서버가 켜질 때와 .sourcetrail.json이 달라졌으면 서버를 내리고 새 설정으로 다시 실행
+```
+
+| 항목 | 결정 방법 |
+|---|---|
+| C# 소스 | 프로젝트 폴더. `.sourcetrail.json`의 `Analysis.SolutionPath`가 있으면 그 값 |
+| SQL 폴더 | `.sourcetrail.json`의 `Database.SqlFolder`. 없으면 SQL 분석 끔 (`get_database_status` 경고에 설정 방법 표시) |
+| 그 밖의 옵션 | 서버 `appsettings.json` → `.sourcetrail.json` → 환경변수 → 명령줄 순서로 덮어씀 |
+| 포트·작업 이름 | 프로젝트 경로로 자동 결정. 3920은 공유 서버용으로 남김 |
+
+- **서버 `appsettings.json`의 `Analysis.SolutionPath`·`Database.SqlFolder`는 쓰지 않습니다.** 공유 서버 하나의 대상이므로 프로젝트 모드에서는 프로젝트 쪽 값만 씁니다.
+- **`.sourcetrail.json`의 경로는 프로젝트 폴더 기준 상대 경로로 적을 수 있습니다.** 사본마다 같은 내용이 되므로 저장소에 한 번 커밋하면 모든 사본과 사용자가 그대로 씁니다.
+  ```json
+  { "Database": { "SqlFolder": "CheckupDatabase\\Latest" } }
+  ```
+- **프로젝트로 보이지 않는 폴더는 색인하지 않습니다.** 맨 위에 `.sln`·`.slnx`·`.csproj`와 `.sourcetrail.json`이 모두 없으면(예: 홈 폴더에서 클라이언트를 연 경우) C# 색인을 건너뛰고 `get_analysis_status` 진단에 이유를 표시합니다.
+- **열린 프로젝트마다 서버가 하나씩 메모리를 씁니다.** 각 서버는 자기 브리지가 모두 끊기고 10분 뒤 꺼집니다.
+- 브리지는 시작할 때 stderr에 작업 폴더와 프로젝트 경로를 남깁니다. 클라이언트가 MCP를 어느 폴더에서 실행했는지 이 줄로 확인합니다.
+
 ## 자동 종료
 
 `--Server:AutoShutdown=true`로 시작한 서버는 연결된 브리지를 셉니다. 90초 넘게 연결 신호가 없는 브리지는 끊어진 것으로 보고, 브리지가 하나도 없는 상태가 10분 이어지면 서버가 정상 종료합니다. 서버가 켜진 뒤 브리지가 한 번도 연결하지 않아도 10분 뒤 종료합니다. 대화를 열어 두기만 해도 그 브리지가 연결 신호를 보내므로 서버는 켜져 있습니다.

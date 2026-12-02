@@ -46,7 +46,11 @@ internal static class Program
 
         args = ServerOptions.NormalizeArguments(args);
         ServerOptions server;
-        try { server = ReadServerOptions(args); }
+        try
+        {
+            server = ReadServerOptions(args);
+            server.NormalizeProject();
+        }
         catch (ArgumentException error)
         {
             Console.Error.WriteLine($"SourceTrail MCP configuration error: {error.Message}");
@@ -66,6 +70,10 @@ internal static class Program
     {
         using var cancellation = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+        server.ApplyProject();
+        Console.Error.WriteLine(server.Project is null
+            ? $"SourceTrail bridge: working directory '{Environment.CurrentDirectory}'; shared server {server.BaseUri}."
+            : $"SourceTrail bridge: working directory '{Environment.CurrentDirectory}'; project '{server.Project}'.");
         var bridge = new Bridge.McpBridge(server, typeof(Program).Assembly.Location, Console.Error);
         Environment.ExitCode = await bridge.RunAsync(Console.OpenStandardInput(), Console.OpenStandardOutput(), cancellation.Token);
     }
@@ -78,7 +86,7 @@ internal static class Program
             Args = args,
             ContentRootPath = AppContext.BaseDirectory,
         });
-        ConfigureSources(builder.Configuration, args);
+        ConfigureSources(builder.Configuration, args, server.Project);
         ConfigureLogging(builder.Logging);
         RegisterServices(builder.Services, builder.Configuration, server);
         builder.Services.AddMcpServer().WithHttpTransport().WithToolsFromAssembly(typeof(Program).Assembly, ToolJsonOptions);
@@ -91,17 +99,23 @@ internal static class Program
         // 브리지가 연결 중임을 알리는 신호. 자동 종료 서버는 신호가 끊긴 뒤 유예 시간이 지나면 종료한다.
         app.MapPost("/bridge/heartbeat", (Bridge.BridgeBeat beat, Bridge.BridgeRegistry bridges) => { bridges.Touch(beat.Id); return Results.Ok(); });
         app.MapPost("/bridge/leave", (Bridge.BridgeBeat beat, Bridge.BridgeRegistry bridges) => { bridges.Leave(beat.Id); return Results.Ok(); });
+        // 브리지가 이 서버의 프로젝트와 설정 파일 시점을 확인한다. 다른 프로젝트·다른 프로그램의 포트에 붙지 않기 위한 확인이다.
+        var project = app.Services.GetRequiredService<ProjectContext>();
+        app.MapGet("/bridge/identity", () => Results.Ok(new Bridge.ServerIdentity(project.Root, project.SettingsStamp)));
+        // 프로젝트 서버만: 설정 파일이 바뀌었을 때 브리지가 서버를 내리고 새 설정으로 다시 켠다.
+        if (project.Root is not null)
+            app.MapPost("/bridge/shutdown", (IHostApplicationLifetime lifetime) => { lifetime.StopApplication(); return Results.Ok(); });
         var startupLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("SourceTrail");
         using var measurements = AnalysisTelemetry.Listen(message => startupLogger.LogInformation("{Measurement}", message));
-        startupLogger.LogInformation("SourceTrail MCP starting (HTTP) at {Url}{Path}. Target changes allowed: {Allowed}. Auto-shutdown: {AutoShutdown}.",
-            server.Url.TrimEnd('/'), server.Path, server.TargetChangesAllowed, server.AutoShutdown);
+        startupLogger.LogInformation("SourceTrail MCP starting (HTTP) at {Url}{Path}. Project: {Project}. Target changes allowed: {Allowed}. Auto-shutdown: {AutoShutdown}.",
+            server.Url.TrimEnd('/'), server.Path, project.Root ?? "(none)", server.TargetChangesAllowed, server.AutoShutdown);
         await app.RunAsync();
     }
 
     // 선택: 클라이언트가 직접 실행하는 1:1 stdio 프로세스(--stdio).
     private static async Task RunStdioAsync(string[] args, ServerOptions server)
     {
-        var builder = CreateBuilder(args);
+        var builder = CreateBuilder(args, server.Project);
         RegisterServices(builder.Services, builder.Configuration, server);
         builder.Services.AddMcpServer().WithStdioServerTransport().WithToolsFromAssembly(typeof(Program).Assembly, ToolJsonOptions);
 
@@ -122,21 +136,25 @@ internal static class Program
     }
 
     // 실행한 작업 폴더와 무관하게 서버 DLL 옆의 설정을 읽고 로그는 stderr로 보낸다.
-    private static HostApplicationBuilder CreateBuilder(string[] args)
+    private static HostApplicationBuilder CreateBuilder(string[] args, string? project = null)
     {
         var builder = Host.CreateApplicationBuilder(args);
-        ConfigureSources(builder.Configuration, args);
+        ConfigureSources(builder.Configuration, args, project);
         ConfigureLogging(builder.Logging);
         return builder;
     }
 
     // Resolve configuration next to the executable, independent of the MCP client's working directory.
-    private static void ConfigureSources(IConfigurationBuilder configuration, string[] args)
+    // In project mode the project's .sourcetrail.json follows it, so per-project options override the server-wide ones.
+    private static void ConfigureSources(IConfigurationBuilder configuration, string[] args, string? project = null)
     {
         configuration.Sources.Clear();
         configuration
             .SetBasePath(AppContext.BaseDirectory)
-            .AddJsonFile("appsettings.json", optional: true)
+            .AddJsonFile("appsettings.json", optional: true);
+        if (project is not null)
+            configuration.AddSettingsFile(project);
+        configuration
             .AddEnvironmentVariables()
             .AddCommandLine(args);
     }
@@ -154,8 +172,10 @@ internal static class Program
         var analysisOptions = configuration.GetSection("Analysis").Get<AnalysisOptions>() ?? new();
         var databaseOptions = configuration.GetSection("Database").Get<DatabaseOptions>() ?? new();
         var indexOptions = configuration.GetSection("Indexing").Get<IndexPreparationOptions>() ?? new();
+        var project = ProjectSettings.Apply(server.Project, analysisOptions, databaseOptions);
         IndexPreparationService.ApplyActive(analysisOptions, databaseOptions, indexOptions);
         services.AddSingleton(server);
+        services.AddSingleton(project);
         services.AddSingleton(analysisOptions);
         services.AddSingleton(databaseOptions);
         services.AddSingleton(indexOptions);

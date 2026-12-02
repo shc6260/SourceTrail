@@ -47,6 +47,19 @@ public sealed class ServerOptions
     /// <summary>Seconds a bridge waits for a starting server to accept connections.</summary>
     public int StartTimeoutSeconds { get; set; } = 30;
 
+    /// <summary>
+    /// Project folder (--project). When set, the folder is the analysis target and its .sourcetrail.json supplies the
+    /// project settings; a bridge then uses a server, port and launch task of that project's own, so several projects
+    /// can be open at once. Relative values ("." in a client registration) resolve against the working directory.
+    /// </summary>
+    public string? Project { get; set; }
+
+    /// <summary>First port of the range bridges pick per-project servers from; the port before it stays for the single shared server.</summary>
+    public const int FirstProjectPort = 3921;
+
+    /// <summary>Number of ports in the per-project range (3921-3999).</summary>
+    public const int ProjectPortCount = 79;
+
     public bool UsesHttp => string.Equals(Transport, Http, StringComparison.OrdinalIgnoreCase);
 
     public bool UsesBridge => string.Equals(Transport, Bridge, StringComparison.OrdinalIgnoreCase);
@@ -75,13 +88,58 @@ public sealed class ServerOptions
             throw new ArgumentException("Server:HeartbeatSeconds must be shorter than Server:BridgeTimeoutSeconds.");
     }
 
-    /// <summary>Maps the short --stdio / --http / --bridge switches to Server:Transport for client registrations.</summary>
-    public static string[] NormalizeArguments(string[] args) =>
-        args.Select(arg => arg switch
+    /// <summary>Resolves Project to a full path without a trailing separator, or null when it is not set.</summary>
+    public void NormalizeProject() =>
+        Project = string.IsNullOrWhiteSpace(Project) ? null
+            : System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(Project.Trim()));
+
+    /// <summary>
+    /// Bridge side of the project mode: points Url at the project's first candidate port and LaunchTask at the
+    /// project's own task. An empty LaunchTask (task use turned off) stays empty.
+    /// </summary>
+    public void ApplyProject()
+    {
+        if (Project is null) return;
+        Url = $"http://127.0.0.1:{ProjectPortCandidates(Project).First()}";
+        if (!string.IsNullOrWhiteSpace(LaunchTask)) LaunchTask = ProjectTaskName(Project);
+    }
+
+    /// <summary>The project's ports in probing order: a stable start from the path, then the rest of the range.</summary>
+    public static IEnumerable<int> ProjectPortCandidates(string project)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(project.ToUpperInvariant()));
+        var start = (int)(BitConverter.ToUInt32(hash, 0) % ProjectPortCount);
+        for (var i = 0; i < ProjectPortCount; i++) yield return FirstProjectPort + (start + i) % ProjectPortCount;
+    }
+
+    /// <summary>Task Scheduler name for a project, e.g. C:\dev\phase2 → SourceTrail\C--dev-phase2 (inside a SourceTrail folder).</summary>
+    public static string ProjectTaskName(string project)
+    {
+        var name = new System.Text.StringBuilder(project.Length);
+        foreach (var c in project) name.Append(c is ':' or '\\' or '/' or '*' or '?' or '"' or '<' or '>' or '|' ? '-' : c);
+        return "SourceTrail\\" + name.ToString().Trim('-', ' ', '.');
+    }
+
+    /// <summary>
+    /// Maps the short --stdio / --http / --bridge switches to Server:Transport and --project &lt;folder&gt; (or
+    /// --project=&lt;folder&gt;) to Server:Project for client registrations.
+    /// </summary>
+    public static string[] NormalizeArguments(string[] args)
+    {
+        var result = new List<string>(args.Length);
+        for (var i = 0; i < args.Length; i++)
         {
-            "--stdio" => "--Server:Transport=Stdio",
-            "--http" => "--Server:Transport=Http",
-            "--bridge" => "--Server:Transport=Bridge",
-            _ => arg,
-        }).ToArray();
+            var arg = args[i];
+            if (arg == "--project" && i + 1 < args.Length) { result.Add($"--Server:Project={args[++i]}"); continue; }
+            if (arg.StartsWith("--project=", StringComparison.Ordinal)) { result.Add("--Server:Project=" + arg["--project=".Length..]); continue; }
+            result.Add(arg switch
+            {
+                "--stdio" => "--Server:Transport=Stdio",
+                "--http" => "--Server:Transport=Http",
+                "--bridge" => "--Server:Transport=Bridge",
+                _ => arg,
+            });
+        }
+        return result.ToArray();
+    }
 }

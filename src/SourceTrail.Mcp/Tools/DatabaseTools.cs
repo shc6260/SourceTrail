@@ -6,7 +6,8 @@ using SourceTrail.Core.Models;
 using SourceTrail.SqlServer.Metadata;
 namespace SourceTrail.Mcp.Tools;
 [McpServerToolType]
-public sealed class DatabaseTools(DatabaseAnalyzer database, ILogger<DatabaseTools> logger, ServerOptions server)
+public sealed class DatabaseTools(DatabaseAnalyzer database, ILogger<DatabaseTools> logger, ServerOptions server,
+    ProjectContext? project = null)
 {
     [McpServerTool(Name = "select_database_source", ReadOnly = true, Destructive = false), Description("Selects a local SQL script folder. Only mode SqlFiles is supported; never connects to SQL Server. Source files are read-only; index caches may be written. Disabled on the shared HTTP server unless Server:AllowTargetChanges=true, because it changes the target for every client.")]
     public Task<SqlSourceState> SelectDatabaseSource(string mode, CancellationToken cancellationToken, string? sqlFolder = null)
@@ -14,8 +15,14 @@ public sealed class DatabaseTools(DatabaseAnalyzer database, ILogger<DatabaseToo
         TargetChangeGuard.EnsureAllowed(server, "select_database_source", "Database:SqlFolder");
         return Run("select_database_source", () => database.SelectAsync(mode, sqlFolder, cancellationToken), cancellationToken);
     }
-    [McpServerTool(Name = "get_database_status", ReadOnly = true, Destructive = false), Description("Reports the local SQL folder and index diagnostics. No DB connection.")]
-    public SqlSourceState GetDatabaseStatus() => database.Status();
+    [McpServerTool(Name = "get_database_status", ReadOnly = true, Destructive = false), Description("Reports the local SQL folder and index diagnostics. No DB connection. In project mode without a SQL folder, a warning says how to configure one in the project's .sourcetrail.json.")]
+    public SqlSourceState GetDatabaseStatus()
+    {
+        var status = database.Status();
+        return project is { Root: not null, SqlConfigured: false } && status.Folder is null
+            ? status with { Warnings = [.. status.Warnings, ProjectSettings.MissingSqlFolderHint(project)] }
+            : status;
+    }
     [McpServerTool(Name = "refresh_database_source", ReadOnly = true, Destructive = false), Description("Reconciles local SQL files against cache, including additions/changes/deletions.")]
     public Task<SqlSourceState> RefreshDatabaseSource(CancellationToken cancellationToken) =>
         Run("refresh_database_source", () => database.RefreshAsync(cancellationToken), cancellationToken);

@@ -43,6 +43,8 @@ tool_timeout_sec = 300
 claude mcp add --transport stdio --scope user sourcetrail -- dotnet 'D:\Tools\SourceTrail\artifacts\server\SourceTrail.Mcp.dll' --bridge
 ```
 
+여러 프로젝트(같은 저장소의 사본 포함)를 동시에 쓰려면 `args`에 `"--project", "."`을 추가합니다. 클라이언트를 연 폴더가 분석 대상이 되고 프로젝트마다 서버가 따로 뜹니다. SQL 폴더 등 프로젝트별 값은 프로젝트 루트의 `.sourcetrail.json`에 둡니다. 자세한 동작은 [프로젝트별 서버](http-server.md#프로젝트별-서버---project)를 참고하세요. Codex도 같은 방식으로 `args`에 `'--project', '.'`을 추가합니다.
+
 `timeout`은 서버 항목의 호출 대기(밀리초)입니다. Codex의 `startup_timeout_sec`·`tool_timeout_sec`는 Claude Code 설정 키가 아니므로 복사하지 않습니다. 시작 대기는 클라이언트를 실행하는 환경의 `MCP_TIMEOUT`(밀리초)으로 지정합니다. 등록 후 Claude Code를 재연결하고 `/mcp`, `claude mcp list`, `claude mcp get sourcetrail`로 상태를 확인합니다. 등록 성공과 실제 도구 호출 성공은 구분하고 아래 공통 검증을 수행하세요. [Claude Code 공식 MCP 문서](https://code.claude.com/docs/en/mcp)
 
 ### HTTP 주소로 등록
