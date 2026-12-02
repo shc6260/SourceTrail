@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "sourcetrail": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/SourceTrail.Mcp.dll", "--bridge", "--project", "."],
+      "timeout": 300000
+    }
+  }
+}

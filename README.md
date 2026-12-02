@@ -81,6 +81,24 @@ PC에 **서버 하나**를 두고 Claude Code의 여러 대화와 Codex가 같�
 
 C# 구문 파서를 사용하며 컴파일·MSBuild·참조 DLL 로딩은 하지 않습니다. DB는 `SqlFiles`만 지원하고 SQL Server에 접속하지 않습니다. 검색은 원본을 읽고, 색인 준비·갱신은 로컬 캐시만 저장합니다. 반환된 이름·Adapter 매핑은 정적 후보이므로 실제 연결과 조건은 원문으로 확인합니다.
 
+## 플러그인으로 설치 (권장)
+
+이 저장소가 Claude Code·Codex 공용 플러그인 마켓플레이스입니다. 빌드한 서버가 플러그인에 들어 있어 따로 빌드·복사할 필요가 없습니다. 필요한 것은 [.NET 10 런타임](https://dotnet.microsoft.com/download/dotnet/10.0)뿐입니다.
+
+| 클라이언트 | 설치 |
+|---|---|
+| Codex | `codex plugin marketplace add shc6260/SourceTrail` → `codex plugin add sourcetrail@sourcetrail` |
+| Claude Code | `/plugin marketplace add shc6260/SourceTrail` → `/plugin install sourcetrail@sourcetrail` |
+
+- 세션을 연 폴더(프로젝트 루트)마다 서버와 색인이 따로 뜹니다(`--project .`). 여러 작업 사본을 동시에 열어도 섞이지 않습니다.
+- 분석할 솔루션과 SQL 폴더는 프로젝트 루트의 `.sourcetrail.json`에 적습니다. 처음에는 "SourceTrail 설정해줘"라고 하면 `sourcetrail-setup` 스킬이 만들어 줍니다. 상대 경로라 커밋해 두면 팀이 같이 씁니다.
+  ```json
+  { "Analysis": { "SolutionPath": "Phase2.sln" }, "Database": { "SqlFolder": "CheckupDatabase\\Latest" } }
+  ```
+- 업데이트: Codex는 `codex plugin marketplace upgrade`, Claude Code는 `/plugin marketplace update sourcetrail`.
+- Codex `config.toml`에 이미 `[mcp_servers.sourcetrail]`이 있으면 그 항목이 플러그인보다 우선합니다. 플러그인을 쓰려면 기존 항목을 지웁니다.
+- 배포 담당: 버전을 올린 뒤 `scripts\Build-Plugin.ps1`을 실행하고 `plugin/sourcetrail`을 함께 커밋합니다.
+
 ## AI 도구에 설치 맡기기
 
 아래 프롬프트를 Windows의 Codex 또는 Claude Code에 붙여넣으세요. SourceTrail은 로컬 HTTP(streamable HTTP) MCP를 지원하는 클라이언트에서 사용할 수 있으며, stdio만 지원하는 클라이언트는 `--stdio`로 등록합니다. 소스와 SQL 경로는 자신의 경로로 채웁니다. 비워 두면 설치 에이전트가 확인하도록 되어 있습니다. `.sln` 없이 소스 폴더를 지정해도 됩니다.

@@ -1,0 +1,12 @@
+{
+  "name": "sourcetrail",
+  "interface": { "displayName": "SourceTrail" },
+  "plugins": [
+    {
+      "name": "sourcetrail",
+      "source": { "source": "local", "path": "./plugin/sourcetrail" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

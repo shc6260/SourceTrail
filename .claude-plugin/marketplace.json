@@ -1,0 +1,12 @@
+{
+  "name": "sourcetrail",
+  "owner": { "name": "shc6260" },
+  "description": "SourceTrail MCP 플러그인 (Claude Code·Codex 공용)",
+  "plugins": [
+    {
+      "name": "sourcetrail",
+      "source": "./plugin/sourcetrail",
+      "description": "C# 코드·T-SQL 구조 검색 MCP (Roslyn·ScriptDom)"
+    }
+  ]
+}

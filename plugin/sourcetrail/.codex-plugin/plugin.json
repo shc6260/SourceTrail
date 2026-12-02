@@ -1,0 +1,16 @@
+{
+  "name": "sourcetrail",
+  "version": "3.4.0",
+  "description": "C# 코드·T-SQL 구조 검색 MCP (Roslyn·ScriptDom)",
+  "author": { "name": "shc6260" },
+  "repository": "https://github.com/shc6260/SourceTrail",
+  "mcpServers": "./.codex.mcp.json",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "SourceTrail",
+    "shortDescription": "C# 코드·T-SQL 구조 검색",
+    "developerName": "shc6260",
+    "category": "Developer Tools",
+    "capabilities": ["Read"]
+  }
+}
