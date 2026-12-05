@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <Version>3.4.0</Version>
+    <!-- SourceTrail V2 (relation-index based) restarts at 1.0.0; the previous line ended at 3.5.0. -->
+    <Version>1.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" />
@@ -10,6 +11,7 @@
     <ProjectReference Include="../SourceTrail.Core/SourceTrail.Core.csproj" />
     <ProjectReference Include="../SourceTrail.Roslyn/SourceTrail.Roslyn.csproj" />
     <ProjectReference Include="../SourceTrail.SqlServer/SourceTrail.SqlServer.csproj" />
+    <ProjectReference Include="../SourceTrail.Relations/SourceTrail.Relations.csproj" />
     <!-- Copies the windowless SourceTrail.Launcher.exe next to the server so bridges and the launch task can use it. -->
     <ProjectReference Include="../SourceTrail.Launcher/SourceTrail.Launcher.csproj" />
   </ItemGroup>

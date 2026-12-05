@@ -27,6 +27,12 @@ public interface IDatabaseCallAnalyzer
     Task<DatabaseCallSummary> FindDatabaseCallsAsync(string symbol, int limit, CancellationToken cancellationToken);
 }
 
+/// <summary>Maps a declaration found elsewhere (relation index: file + line range) to the syntax index's source ID.</summary>
+public interface ISourceIdResolver
+{
+    Task<string?> SourceIdAtAsync(string file, int startLine, int endLine, string name, string kind, CancellationToken cancellationToken);
+}
+
 public interface IUiActionAnalyzer
 {
     Task<UiActionSearchResult> FindUiActionsAsync(string query, int limit, CancellationToken cancellationToken);

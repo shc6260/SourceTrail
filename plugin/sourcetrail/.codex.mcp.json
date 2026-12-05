@@ -4,7 +4,7 @@
       "command": "cmd.exe",
       "args": [
         "/d", "/c", "dotnet",
-        "%USERPROFILE%\\.codex\\plugins\\cache\\sourcetrail\\sourcetrail\\3.4.0\\server\\SourceTrail.Mcp.dll",
+        "%USERPROFILE%\\.codex\\plugins\\cache\\sourcetrail\\sourcetrail\\1.0.0\\server\\SourceTrail.Mcp.dll",
         "--bridge", "--project", "."
       ],
       "startup_timeout_sec": 120,

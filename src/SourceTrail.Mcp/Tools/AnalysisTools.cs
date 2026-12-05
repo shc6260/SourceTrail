@@ -12,7 +12,7 @@ namespace SourceTrail.Mcp.Tools;
 [McpServerToolType]
 public sealed class AnalysisTools(ICodeAnalyzer code,
     ILogger<AnalysisTools> logger, AnalysisOptions options, SemaphoreSlim executionGate, ServerOptions server,
-    DatabaseAnalyzer? database = null, ProjectContext? project = null)
+    DatabaseAnalyzer? database = null, ProjectContext? project = null, RelationSymbols? relationSymbols = null)
 {
     [McpServerTool(Name = "load_solution", ReadOnly = true, Destructive = false), Description("Indexes an existing absolute source folder or .sln directory using files and C# syntax only. No compiler, MSBuild, project evaluation or reference DLL loading. Returns source-index state; CompilationErrors is not evaluated. Disabled on the shared HTTP server unless Server:AllowTargetChanges=true, because it changes the target for every client.")]
     public Task<SolutionState> LoadSolution(string solutionPath, CancellationToken cancellationToken)
@@ -34,21 +34,34 @@ public sealed class AnalysisTools(ICodeAnalyzer code,
     public Task<SolutionState> ReloadSolution(CancellationToken cancellationToken) =>
         Run(cancellationToken, "reload_solution", () => code.ReloadAsync(cancellationToken));
 
-    [McpServerTool(Name = "find_symbol", ReadOnly = true, Destructive = false), Description("Finds C# declaration candidates by syntax-based name/qualified-name substring, parsing files on demand. Qualified names prioritize matching filenames and report a non-exhaustive scope warning; if none match, scans source candidates more broadly. Names/overloads are not semantically bound. Use names verified in source, not a task phrase; start UI discovery with find_ui_actions. Pass the returned exact source ID to subsequent tools.")]
-    public Task<Page<SymbolInfo>> FindSymbol(string query, CancellationToken cancellationToken, int offset = 0, int? limit = null) =>
-        Run(cancellationToken, "find_symbol", () => code.FindSymbolsAsync(query, offset, limit ?? options.MaxResults, cancellationToken));
+    [McpServerTool(Name = "find_symbol", ReadOnly = true, Destructive = false), Description("Finds C# declarations by name/qualified-name substring. Answers first from the relation index (compiler-bound declarations of the configured .sln; ids are relation keys such as 'U2Check|M:Ns.Type.Method(System.Object)' that get_relations/trace_path take directly, one entry per partial type). Falls back to the syntax index (64-hex source IDs, filename-prioritized, names/overloads not bound) when the index is missing, nothing matches, or a matched file changed after indexing. An exact name hides longer names that only contain it (warning). Use names verified in source, not a task phrase; start UI discovery with find_ui_actions. Pass the returned id to subsequent tools.")]
+    public async Task<Page<SymbolInfo>> FindSymbol(string query, CancellationToken cancellationToken, int offset = 0, int? limit = null)
+    {
+        if (relationSymbols is not null && offset >= 0 && (limit ?? options.MaxResults) > 0 &&
+            await Run(cancellationToken, "find_symbol.relations", () => Task.FromResult(relationSymbols.Find(query, offset, limit ?? options.MaxResults)),
+                requiresCode: false) is { } indexed)
+            return indexed;
+        return await Run(cancellationToken, "find_symbol", () => code.FindSymbolsAsync(query, offset, limit ?? options.MaxResults, cancellationToken));
+    }
 
-    [McpServerTool(Name = "get_symbol_overview", ReadOnly = true, Destructive = false), Description("Returns type/member structure without source bodies. symbol accepts an exact type ID or an absolute file path. By default each member has only id, name, symbolKind, line and signature (file is stated once, and per member only when it differs); set detail=true for the full declaration records (namespace, fullName, project, file, containingType, isUi). baseTypes lists the parents written in source; derivedTypes lists types (id, name, file, line) whose source base list names this type, matched by simple name from syntax only (returned when symbol is a type ID or a file that declares one type). memberQuery keeps only members whose name contains the text (case-insensitive); types are not filtered.")]
-    public Task<object> GetSymbolOverview(string symbol, CancellationToken cancellationToken, bool detail = false, string? memberQuery = null) =>
-        Run<object>(cancellationToken, "get_symbol_overview", async () =>
+    [McpServerTool(Name = "get_symbol_overview", ReadOnly = true, Destructive = false), Description("Returns type/member structure without source bodies. symbol accepts a type id (relation key or syntax source ID) or an absolute file path. Answers first from the relation index (members of all partial parts, compiler-bound base and derived types); falls back to the syntax index for source IDs, files outside the index or files changed after indexing. By default each member has only id, name, symbolKind, line and signature (file is stated once, and per member only when it differs); set detail=true for the full declaration records (namespace, fullName, project, file, containingType, isUi). baseTypes lists the direct parents; derivedTypes lists types (id, name, file, line) deriving from this type (returned when symbol is a type id or a file that declares one type). memberQuery keeps only members whose name contains the text (case-insensitive); types are not filtered.")]
+    public async Task<object> GetSymbolOverview(string symbol, CancellationToken cancellationToken, bool detail = false, string? memberQuery = null)
+    {
+        if (relationSymbols is not null &&
+            await Run(cancellationToken, "get_symbol_overview.relations", () => Task.FromResult(relationSymbols.Overview(symbol, memberQuery)),
+                requiresCode: false) is { } indexed)
+            return detail ? indexed : indexed.ToBrief();
+        return await Run<object>(cancellationToken, "get_symbol_overview", async () =>
         {
             var overview = await code.OverviewAsync(symbol, cancellationToken, memberQuery);
             return detail ? overview : overview.ToBrief();
         }, requiresCode: !Path.IsPathFullyQualified(symbol));
+    }
 
-    [McpServerTool(Name = "find_reference_candidates", ReadOnly = true, Destructive = false), Description("Finds same-name identifier uses in source syntax. These are name-reference candidates, NOT bound symbol references or proven invocations. Read source to disambiguate types and overloads.")]
+    [McpServerTool(Name = "find_reference_candidates", ReadOnly = true, Destructive = false), Description("Finds same-name identifier uses in source syntax. These are name-reference candidates, NOT bound symbol references or proven invocations (for bound callers use get_relations direction=Backward). Accepts a find_symbol id (relation key or source ID). Read source to disambiguate types and overloads.")]
     public Task<Page<ReferenceInfo>> FindReferences(string symbol, CancellationToken cancellationToken, int offset = 0, int? limit = null) =>
-        Run(cancellationToken, "find_references", () => code.ReferencesAsync(symbol, offset, limit ?? options.MaxResults, cancellationToken));
+        Run(cancellationToken, "find_references", async () =>
+            await code.ReferencesAsync(await SourceIdAsync(symbol, cancellationToken), offset, limit ?? options.MaxResults, cancellationToken));
 
     [McpServerTool(Name = "search_text", ReadOnly = true, Destructive = false), Description("Literal case-insensitive substring search in current disk files; does not tokenize task phrases or expand synonyms. For screen/action discovery use find_ui_actions first. Narrow directory to a known solution-relative folder and extension to .cs, .Designer.cs, .config, .xml or .sql. No wildcards. With no directory, scans the solution and additional roots in full even when zero matches. Results are text candidates.")]
     public Task<Page<TextMatch>> SearchText(string text, CancellationToken cancellationToken, int offset = 0, int? limit = null,
@@ -87,9 +100,18 @@ public sealed class AnalysisTools(ICodeAnalyzer code,
             return new ProcedureUsagePage(page.Items, page.Total, page.Offset, page.Limit, page.Truncated, page.SnapshotId, warnings, callers, callerTotal);
         });
 
-    [McpServerTool(Name = "find_database_calls", ReadOnly = true, Destructive = false), Description("Returns DB command/configuration candidates and direct method-call keywords from ONE method, using source syntax only. Does not recursively traverse calls, bind receivers/overloads or infer WCF dispatch. Adapter names and row-state configurations are candidates. Read returned source and search the next method explicitly. No DB connection.")]
+    [McpServerTool(Name = "find_database_calls", ReadOnly = true, Destructive = false), Description("Returns DB command/configuration candidates and direct method-call keywords from ONE method, using source syntax only. Accepts a find_symbol id (relation key or source ID). Does not recursively traverse calls, bind receivers/overloads or infer WCF dispatch. Adapter names and row-state configurations are candidates. Read returned source and search the next method explicitly. No DB connection.")]
     public Task<DatabaseCallSummary> FindDatabaseCalls(string symbol, CancellationToken cancellationToken, int limit = 20) =>
-        Run(cancellationToken, "find_database_calls", () => ((IDatabaseCallAnalyzer)code).FindDatabaseCallsAsync(symbol, limit, cancellationToken));
+        Run(cancellationToken, "find_database_calls", async () =>
+            await ((IDatabaseCallAnalyzer)code).FindDatabaseCallsAsync(await SourceIdAsync(symbol, cancellationToken), limit, cancellationToken));
+
+    // Relation keys ("Project|M:...") name a declaration by file and line range; syntax-index tools take its source ID.
+    private async Task<string> SourceIdAsync(string symbol, CancellationToken cancellationToken)
+    {
+        if (!symbol.Contains('|') || relationSymbols?.Declaration(symbol) is not { } declaration || code is not ISourceIdResolver resolver) return symbol;
+        return await resolver.SourceIdAtAsync(declaration.File, declaration.StartLine, declaration.EndLine, declaration.Name, declaration.Kind, cancellationToken)
+            ?? throw new ArgumentException("The relation key's declaration is not in the syntax index (file outside the source catalog or changed); use find_symbol again.");
+    }
     private async Task<T> Run<T>(CancellationToken cancellationToken, string tool, Func<Task<T>> operation, bool requiresCode = true)
     {
         var queuedAt = Stopwatch.GetTimestamp();

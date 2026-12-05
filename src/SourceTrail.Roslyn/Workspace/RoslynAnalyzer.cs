@@ -14,7 +14,7 @@ namespace SourceTrail.Roslyn.Workspace;
 
 // Name retained for clients; only the C# syntax parser is used, never a compiler/workspace.
 public sealed partial class RoslynAnalyzer(AnalysisOptions? options = null, Action<string>? log = null, bool requireCacheWrites = false)
-    : ICodeAnalyzer, IRefreshableCodeAnalyzer, IDatabaseCallAnalyzer, IUiActionAnalyzer
+    : ICodeAnalyzer, IRefreshableCodeAnalyzer, IDatabaseCallAnalyzer, IUiActionAnalyzer, ISourceIdResolver
 {
     private readonly AnalysisOptions _options = options ?? new();
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -223,6 +223,23 @@ public sealed partial class RoslynAnalyzer(AnalysisOptions? options = null, Acti
             .Where(type => SourceId(file.File, file.Hash, type.SpanStart) == declaration.Id)
             .SelectMany(type => type.BaseList?.Types ?? default)
             .Select(type => SimpleTypeName(type.Type.ToString())).ToArray();
+    }
+    // A relation-index key names a declaration by file and line range; the syntax index names it by source ID.
+    public async Task<string?> SourceIdAtAsync(string file, int startLine, int endLine, string name, string kind, CancellationToken token)
+    {
+        await _gate.WaitAsync(token);
+        try
+        {
+            RequireIndex();
+            int index = Array.FindIndex(_sourceFiles, source => source.File.Equals(file, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) return null;
+            var parsed = await EnsureParsedAsync(_sourceFiles[index].File, token, knownIndex: index);
+            await PersistParsedAsync(token);
+            var named = parsed.Symbols.Where(symbol => symbol.Name == name && symbol.Line >= startLine && symbol.Line <= endLine)
+                .OrderBy(symbol => symbol.Line).ToArray();
+            return (named.FirstOrDefault(symbol => symbol.SymbolKind == kind) ?? named.FirstOrDefault())?.Id;
+        }
+        finally { _gate.Release(); }
     }
     private static string SimpleTypeName(string name) => name.Split('<')[0].Split('.').Last().Replace("global::", "", StringComparison.Ordinal);
     private SymbolInfo Resolve(string query)

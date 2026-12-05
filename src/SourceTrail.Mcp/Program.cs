@@ -180,6 +180,9 @@ internal static class Program
         services.AddSingleton(databaseOptions);
         services.AddSingleton(indexOptions);
         services.AddSingleton<IndexPreparationService>();
+        services.AddSingleton(configuration.GetSection("Relations").Get<Tools.RelationOptions>() ?? new());
+        services.AddSingleton(new Tools.RelationGate());
+        services.AddSingleton<Tools.RelationSymbols>();
         services.AddSingleton<ICodeAnalyzer>(provider =>
         {
             var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger("Roslyn");
