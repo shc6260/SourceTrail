@@ -1,6 +1,6 @@
-# 의미 관계 색인 (SourceTrail.Relations, 실험 단계)
+# 의미 관계 색인 (SourceTrail.Relations)
 
-기존 구문 색인·MCP 도구와 별개인 라이브러리입니다. MCP 도구로는 아직 노출하지 않았습니다. 기능 검증은 픽스처(tests/Fixtures/Relations)에서 하고, 레거시 .NET Framework 솔루션(Launcher.sln, Phase2.sln)은 읽기 전용 시험 색인으로 로드·바인딩·규모만 확인했습니다.
+C# 솔루션과 SQL 폴더의 직접 관계를 미리 분석해 SQLite에 저장하는 라이브러리입니다. V2 1.0.0부터 MCP 도구 `prepare_relation_index`(생성·갱신), `get_relations`, `trace_path`, `read_indexed_source`로 노출하고, `find_symbol`·`get_symbol_overview`도 이 색인을 먼저 씁니다. 기능 검증은 픽스처(tests/Fixtures/Relations)에서 하고, 실제 레거시 .NET Framework 업무 솔루션으로 규모·성능을 확인했습니다.
 
 ## 흐름
 
@@ -9,6 +9,64 @@
 3. `RelationSnapshot.Open`: 읽기 트랜잭션 하나로 공개된 세대만 봅니다. 관계·선언·저장 원문이 같은 세대에서 나옵니다.
 4. `RelationQueries.GetRelations`(한 단계 정·역방향), `PathFinder.Find`(경로), `SourceExcerpts.Build/Read`(원문)는 저장된 관계만 사용하며 분석을 일으키지 않습니다.
 
+## 데이터베이스
+
+### 파일과 위치
+
+| 항목 | 내용 |
+|---|---|
+| 형식 | SQLite 단일 파일(`Microsoft.Data.Sqlite`), WAL 저널 |
+| 기본 위치 | `%LOCALAPPDATA%\SourceTrail\relations\<솔루션 전체 경로를 이름으로 바꾼 값>.db` |
+| 위치 변경 | 설정 `Relations:DatabasePath` |
+| 옆 파일 | `-wal`·`-shm`(SQLite WAL), `.validated`(무결성 검사를 통과한 파일 상태) |
+| 스키마 버전 | `meta.schema_version` = 2. 다르면 다음 갱신에서 전체 재색인(`SchemaChanged`) |
+| 손상 | 빈 결과가 아니라 `RelationIndexUnavailableException("Corrupt: ...")`. 다음 갱신에서 `.corrupt-<시각>`으로 옮기고 전체 재색인 |
+
+### 구조
+
+```mermaid
+erDiagram
+    generation ||--o{ file : "publishes"
+    project ||--o{ file : "contains"
+    content ||--o{ file : "content_hash"
+    file ||--o{ declaration : "file"
+    symbol ||--o{ declaration : "symbol_key"
+    path ||--o{ relation : "owner_id"
+    node ||--o{ relation : "from_id"
+    node |o--o{ relation : "to_id (NULL = unresolved)"
+    relation ||--o{ relation_candidate : "relation_id"
+    path ||--o{ dep_symbol : "file_id"
+    node ||--o{ dep_symbol : "key_id"
+    path ||--o{ dep_name : "file_id"
+```
+
+- `node`·`path`는 관계·의존성에 반복되는 심볼 키와 파일 경로를 정수 id로 한 번만 저장합니다(스키마 2에서 도입, 파일 크기와 쓰기 시간 감소).
+- `relation`의 `to_id`가 NULL이면 미해결 관계이고 `target_name`·`unresolved_reason`을 씁니다.
+- 조회 인덱스: `relation(from_id, kind)`·`relation(to_id, kind)`(정·역방향 한 단계), `relation(owner_id)`(파일 단위 교체), `relation(target_name) WHERE to_id IS NULL`(같은 이름의 미해결 호출자), `symbol(name)`·`symbol(container)`(이름·멤버 조회), `declaration(file)`.
+
+### 읽기·쓰기와 무결성 검사
+
+- 쓰기: 분석이 끝난 뒤 하나의 쓰기 트랜잭션으로 새 세대를 공개합니다. 취소·실패는 롤백하고 기록만 남깁니다.
+- 읽기: 도구 호출마다 읽기 전용 연결을 새로 열고(연결 풀 없음) 읽기 트랜잭션 하나로 공개된 세대만 봅니다. 쓰는 중에도 이전 세대를 계속 읽을 수 있습니다.
+- 무결성 검사(`PRAGMA quick_check`)는 DB 파일 전체를 읽어 비쌉니다(약 600MB 기준 1.5초, 디스크 캐시가 비면 10초 이상). DB 파일 크기·수정 시각과 비어 있지 않은 WAL의 상태가 마지막 통과 때와 같으면 생략하고 스키마·메타 확인만 합니다.
+  - 다른 읽기 연결이 만든 빈 WAL은 변경으로 보지 않습니다(동시 호출 때마다 재검사하던 문제 수정).
+  - 통과한 상태를 `.validated`에 기록해, 서버를 다시 켜도 바뀌지 않은 DB는 검사하지 않습니다.
+
+### 실제 업무 솔루션 규모 (2026-12-04 전체 색인)
+
+| 항목 | 값 |
+|---|---:|
+| 프로젝트 | 36 |
+| 분석 파일 | C# 2,576 · SQL 1,889 |
+| 심볼 / 선언 | 211,905 / 208,846 |
+| 관계 | 1,427,493 |
+| 관계 출처 | 의미 분석 1,412,178 · WCF 계약 12,641 · DB 래퍼 1,616 · TableAdapter 1,058 |
+| 바인딩 | Bound 1,412,147 · 규칙(NotApplicable) 15,315 · Unbound 18 · Candidates 13 |
+| 증분 의존성 | 심볼 300,771 · 이름 465,851 · 규칙 파일 637 |
+| DB 크기 | 약 575MB |
+| 전체 색인 시간 | 472.8초 (솔루션 열기 9.5초, 해시 3.4초, SQL 읽기 3.6초, 의미 분석 418.3초, 쓰기 37.9초) |
+
+일부 프로젝트는 COM 참조·x86 참조 불일치로 MSBuild 로드 진단이 남아 세대 상태가 `PublishedWithDiagnostics`였습니다. 해당 프로젝트 파일은 로드된 범위에서 분석합니다.
 ## 저장 단위
 
 | 테이블 | 내용 |
