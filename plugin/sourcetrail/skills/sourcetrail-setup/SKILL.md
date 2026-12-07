@@ -8,7 +8,7 @@ description: 프로젝트에서 SourceTrail MCP를 처음 쓸 때 프로젝트 �
 SourceTrail 서버는 세션을 연 폴더(프로젝트 루트)마다 따로 뜬다. 분석할 솔루션과 SQL 폴더는 프로젝트 루트의 `.sourcetrail.json`에서 읽는다.
 
 ```json
-{ "Analysis": { "SolutionPath": "Phase2.sln" }, "Database": { "SqlFolder": "CheckupDatabase\\Latest" } }
+{ "Analysis": { "SolutionPath": "App.sln" }, "Database": { "SqlFolder": "Database\\Sql" } }
 ```
 
 - 경로는 프로젝트 루트 기준 상대 경로로 쓴다. 상대 경로라서 저장소에 커밋해 팀이 함께 쓸 수 있다.

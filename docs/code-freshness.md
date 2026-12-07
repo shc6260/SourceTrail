@@ -22,7 +22,7 @@
 dotnet build tests/SourceTrail.Tests/SourceTrail.Tests.csproj --no-restore -m:1 -nr:false
 dotnet vstest tests/SourceTrail.Tests/bin/Debug/net10.0/SourceTrail.Tests.dll /Logger:trx /ResultsDirectory:TestResults/code-freshness-verified
 dotnet build tests/FreshnessProbe/FreshnessProbe.csproj --no-restore -c Release -m:1 -nr:false
-dotnet tests/FreshnessProbe/bin/Release/net10.0/SourceTrail.Tests.dll C:/dev/phase2/Phase2.sln <report.json>
+dotnet tests/FreshnessProbe/bin/Release/net10.0/SourceTrail.Tests.dll <솔루션.sln> <report.json>
 ```
 
 ## 실제 MCP 왕복 측정 — 2026-11-19
@@ -45,7 +45,7 @@ dotnet tests/FreshnessProbe/bin/Release/net10.0/SourceTrail.Tests.dll C:/dev/pha
 
 ## 변경 없는 반복 요청의 검사 비용
 
-이 PC에서 Phase2 솔루션 폴더 및 상위 설정의 입력 7,555개를 대조했다. 외부 프로젝트/참조의 별도 입력 목록은 전달하지 않았다. 첫 해시 수집·감시 준비 및 각 방식의 예열 1회는 제외하고, 순서를 교대해 각 5회 측정했다.
+이 PC에서 업무 솔루션 폴더 및 상위 설정의 입력 7,555개를 대조했다. 외부 프로젝트/참조의 별도 입력 목록은 전달하지 않았다. 첫 해시 수집·감시 준비 및 각 방식의 예열 1회는 제외하고, 순서를 교대해 각 5회 측정했다.
 
 | 검사 경로 | Release 중앙값 |
 |---|---:|

@@ -125,7 +125,7 @@ C# 구문 파서를 사용하며 컴파일·MSBuild·참조 DLL 로딩은 하지
 - 세션을 연 폴더(프로젝트 루트)마다 서버와 색인이 따로 뜹니다(`--project .`). 여러 작업 사본을 동시에 열어도 섞이지 않습니다.
 - 분석할 솔루션과 SQL 폴더는 프로젝트 루트의 `.sourcetrail.json`에 적습니다. 처음에는 "SourceTrail 설정해줘"라고 하면 `sourcetrail-setup` 스킬이 만들어 줍니다. 상대 경로라 커밋해 두면 팀이 같이 씁니다.
   ```json
-  { "Analysis": { "SolutionPath": "Phase2.sln" }, "Database": { "SqlFolder": "CheckupDatabase\\Latest" } }
+  { "Analysis": { "SolutionPath": "App.sln" }, "Database": { "SqlFolder": "Database\\Sql" } }
   ```
 - 업데이트: Codex는 `codex plugin marketplace upgrade`, Claude Code는 `/plugin marketplace update sourcetrail`.
 - Codex `config.toml`에 이미 `[mcp_servers.sourcetrail]`이 있으면 그 항목이 플러그인보다 우선합니다. 플러그인을 쓰려면 기존 항목을 지웁니다.

@@ -58,7 +58,7 @@ DLL을 인수 없이 실행하면 HTTP 서버로 시작합니다. 시작 로그(
 - **서버 `appsettings.json`의 `Analysis.SolutionPath`·`Database.SqlFolder`는 쓰지 않습니다.** 공유 서버 하나의 대상이므로 프로젝트 모드에서는 프로젝트 쪽 값만 씁니다.
 - **`.sourcetrail.json`의 경로는 프로젝트 폴더 기준 상대 경로로 적을 수 있습니다.** 사본마다 같은 내용이 되므로 저장소에 한 번 커밋하면 모든 사본과 사용자가 그대로 씁니다.
   ```json
-  { "Database": { "SqlFolder": "CheckupDatabase\\Latest" } }
+  { "Database": { "SqlFolder": "Database\\Sql" } }
   ```
 - **프로젝트로 보이지 않는 폴더는 색인하지 않습니다.** 맨 위에 `.sln`·`.slnx`·`.csproj`와 `.sourcetrail.json`이 모두 없으면(예: 홈 폴더에서 클라이언트를 연 경우) C# 색인을 건너뛰고 `get_analysis_status` 진단에 이유를 표시합니다.
 - **열린 프로젝트마다 서버가 하나씩 메모리를 씁니다.** 각 서버는 자기 브리지가 모두 끊기고 10분 뒤 꺼집니다.

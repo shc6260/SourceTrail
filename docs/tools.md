@@ -47,16 +47,16 @@ MCP 후보 검색 → 원문 확인 → 확인한 이름으로 MCP 재검색 순
 
 ## V2 1.0.0 변경
 
-관계 색인 중심으로 바꾼 판을 SourceTrail V2로 부르고 버전을 1.0.0부터 다시 셉니다. MCP 이름(`sourcetrail`)·실행 파일·설정은 그대로입니다. 현재 관계 색인 대상은 `Analysis.SolutionPath`의 .sln 하나(Phase2.sln)입니다.
+관계 색인 중심으로 바꾼 판을 SourceTrail V2로 부르고 버전을 1.0.0부터 다시 셉니다. MCP 이름(`sourcetrail`)·실행 파일·설정은 그대로입니다. 현재 관계 색인 대상은 `Analysis.SolutionPath`의 .sln 하나입니다.
 
 - `get_relations` 응답 정리: 조회한 심볼(`symbol`)과 주 파일(`file`)을 한 번만 적고, 각 단계에는 상대편 심볼(Forward는 대상, Backward는 호출자)만 적습니다. 단계 파일은 주 파일과 다를 때만, 저장된 관계의 양 끝(`storedFrom`·`storedTo`)은 탐색 방향과 다를 때(후보·디스패치)만 적습니다. 정보는 줄이지 않았습니다.
 - `get_relations`의 프레임워크 호출 접기: 솔루션에 소스가 없는 대상(ToString, LINQ, DataTable 등)은 기본으로 목록에서 빼고 `externalOmitted` 개수와 `notice`로 알립니다. `includeExternal=true`면 모두 나옵니다. ADO.NET 직접 실행(`…Command.Execute*`, `…DataAdapter.Fill/Update`)과 규칙 연결(WCF·래퍼·TableAdapter)은 항상 남깁니다. 개수 상한은 두지 않았습니다.
 - `trace_path`의 경로 단계도 같은 형식(중복 키 없이 단계별 from·to)으로 정리했습니다.
-- `find_symbol`·`get_symbol_overview` 관계 색인 우선: 컴파일러가 확정한 선언·멤버·상속으로 답하고 id는 관계 키(`U2Check|M:Ns.Type.Method(System.Object)`)입니다. 이 id를 `get_relations`·`trace_path`에 그대로 넘기고, `find_reference_candidates`·`find_database_calls`도 받아 구문 색인 ID로 바꿔 씁니다. partial 타입은 한 항목이며 File·Line은 Designer가 아닌 파일 기준입니다. 속성·이벤트 접근자(get_/set_/add_/remove_)는 속성·이벤트로만 나옵니다.
+- `find_symbol`·`get_symbol_overview` 관계 색인 우선: 컴파일러가 확정한 선언·멤버·상속으로 답하고 id는 관계 키(`App|M:Ns.Type.Method(System.Object)`)입니다. 이 id를 `get_relations`·`trace_path`에 그대로 넘기고, `find_reference_candidates`·`find_database_calls`도 받아 구문 색인 ID로 바꿔 씁니다. partial 타입은 한 항목이며 File·Line은 Designer가 아닌 파일 기준입니다. 속성·이벤트 접근자(get_/set_/add_/remove_)는 속성·이벤트로만 나옵니다.
 - 대체 조건: 관계 색인 없음, 이름 미발견, 찾은 파일이 색인 뒤 변경, 구문 소스 ID·색인 밖 파일 입력이면 기존 구문 색인으로 답합니다.
-- `get_relations` 간단 모드(기본): 단계를 감싼 조건문은 응답의 `conditions` 표에 한 번만 적고, 각 단계는 `if`에 그 번호(바깥 조건부터)를 적습니다. `execution`·`binding`·`provenance`·`nature`는 흔한 값(Call·Bound·Semantic 또는 규칙·Call 또는 Rule)이 아닐 때만, WCF 규칙 단계의 `detail`(wcf: 키와 같은 내용)과 심볼 `shape`는 뺍니다. `full=true`면 모든 단계에 모든 필드를 적습니다. Phase2 `ResultModelCore.fctSaveResult` Forward 기준 13,742자 → 7,513자(−45%), `ServiceForDolgoji.Set_SmartInfoReception` Forward 8,418자 → 6,236자(−26%).
+- `get_relations` 간단 모드(기본): 단계를 감싼 조건문은 응답의 `conditions` 표에 한 번만 적고, 각 단계는 `if`에 그 번호(바깥 조건부터)를 적습니다. `execution`·`binding`·`provenance`·`nature`는 흔한 값(Call·Bound·Semantic 또는 규칙·Call 또는 Rule)이 아닐 때만, WCF 규칙 단계의 `detail`(wcf: 키와 같은 내용)과 심볼 `shape`는 뺍니다. `full=true`면 모든 단계에 모든 필드를 적습니다. 업무 솔루션의 대표 메서드 Forward 기준 13,742자 → 7,513자(−45%), 다른 대표 메서드 8,418자 → 6,236자(−26%).
 - 사용 지침(`usage-guidelines.md`)을 7,964바이트에서 2,361바이트로 줄였습니다. 도구 설명과 README에 있는 내용은 빼고, 도구를 클라이언트의 전체 이름(Claude Code: `mcp__sourcetrail__…`)으로 부르라는 규칙을 넣었습니다(접두사 없이 불러 생기던 "No such tool available" 방지).
-- 관계 DB 무결성 검사(quick_check)는 DB가 바뀌었을 때만 합니다. 동시에 연 다른 읽기 연결이 만든 빈 WAL은 변경으로 보지 않고(동시 호출 때 약 12초 재검사 방지), 통과한 파일 상태를 DB 옆 `.validated` 파일에 남겨 서버를 다시 켜도 바뀌지 않은 DB는 검사하지 않습니다. Phase2 서버 재시작 직후 첫 `get_relations` 21.0초 → 0.1초.
+- 관계 DB 무결성 검사(quick_check)는 DB가 바뀌었을 때만 합니다. 동시에 연 다른 읽기 연결이 만든 빈 WAL은 변경으로 보지 않고(동시 호출 때 약 12초 재검사 방지), 통과한 파일 상태를 DB 옆 `.validated` 파일에 남겨 서버를 다시 켜도 바뀌지 않은 DB는 검사하지 않습니다. 서버 재시작 직후 첫 `get_relations` 21.0초 → 0.1초.
 
 ## 3.5 변경
 

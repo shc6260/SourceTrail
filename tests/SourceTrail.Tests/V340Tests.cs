@@ -229,7 +229,7 @@ public sealed class V340Tests : IDisposable
     public async Task OverviewListsDerivedTypesFromSourceBaseLists()
     {
         WriteCode("Core.cs", "namespace M; public class ResultModelCore { public int Count; public void Save() { } public void Load() { } public int SaveCount { get; set; } }");
-        WriteCode("Model.cs", "namespace Checkup.Model;\n\npublic class ResultModel : M.ResultModelCore, System.IDisposable { public void Dispose() { } }");
+        WriteCode("Model.cs", "namespace App.Model;\n\npublic class ResultModel : M.ResultModelCore, System.IDisposable { public void Dispose() { } }");
         WriteCode("Generic.cs", "namespace M; public interface IRepo<T> { } public class Repo : IRepo<int> { }\npublic class Unrelated { ResultModelCore field; }");
         WriteCode("Child.cs", "namespace M; public class Child : ResultModel_Other { } public struct S : IRepo<ResultModelCore> { } public class ResultModelCoreLike : ResultModelCore { }");
         using var code = new RoslynAnalyzer(new AnalysisOptions { SolutionPath = Code });
@@ -237,7 +237,7 @@ public sealed class V340Tests : IDisposable
         var type = Assert.Single((await code.FindSymbolsAsync("ResultModelCore", 0, 20, default)).Items.Where(item => item.SymbolKind == "Class" && item.Name == "ResultModelCore").ToArray());
         var overview = await code.OverviewAsync(type.Id, default);
         Assert.NotNull(overview.DerivedTypes);
-        Assert.Equal(["Checkup.Model.ResultModel", "M.ResultModelCoreLike"], overview.DerivedTypes!.Select(item => item.Name));
+        Assert.Equal(["App.Model.ResultModel", "M.ResultModelCoreLike"], overview.DerivedTypes!.Select(item => item.Name));
         var model = overview.DerivedTypes![0];
         Assert.Equal(Path.Combine(Code, "Model.cs"), model.File);
         Assert.Equal(3, model.Line);
@@ -245,7 +245,7 @@ public sealed class V340Tests : IDisposable
         Assert.Contains(overview.Warnings, warning => warning.Contains("DerivedTypes"));
         // The derived type's own ID is a valid overview input and its baseTypes still show the parents.
         var derived = await code.OverviewAsync(model.Id, default);
-        Assert.Contains("Checkup.Model.ResultModel : ResultModelCore, IDisposable", derived.BaseTypes!);
+        Assert.Contains("App.Model.ResultModel : ResultModelCore, IDisposable", derived.BaseTypes!);
         Assert.Null(derived.DerivedTypes);
         // Types nobody extends carry no derivedTypes field.
         var json = JsonSerializer.SerializeToElement(derived.ToBrief(), new JsonSerializerOptions(JsonSerializerDefaults.Web));

@@ -112,7 +112,7 @@ public sealed class ServerOptions
         for (var i = 0; i < ProjectPortCount; i++) yield return FirstProjectPort + (start + i) % ProjectPortCount;
     }
 
-    /// <summary>Task Scheduler name for a project, e.g. C:\dev\phase2 → SourceTrail\C--dev-phase2 (inside a SourceTrail folder).</summary>
+    /// <summary>Task Scheduler name for a project, e.g. C:\dev\app → SourceTrail\C--dev-app (inside a SourceTrail folder).</summary>
     public static string ProjectTaskName(string project)
     {
         var name = new System.Text.StringBuilder(project.Length);

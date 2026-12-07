@@ -9,7 +9,7 @@ internal sealed record SqlObjectDeclaration(string Key, string Name, string Kind
 internal sealed record SqlFileSnapshot(string Path, string Hash, string Text, IReadOnlyList<SqlObjectDeclaration> Objects,
     IReadOnlyList<string> Diagnostics);
 
-/// <summary>Reads local SQL definition files with BOM detection (Phase2 scripts are UTF-16 LE). Never connects to a DB.</summary>
+/// <summary>Reads local SQL definition files with BOM detection (SQL scripts are often UTF-16 LE). Never connects to a DB.</summary>
 internal static class SqlCatalog
 {
     public static async Task<SqlFileSnapshot> ReadAsync(string path, CancellationToken token)
