@@ -28,7 +28,8 @@ public sealed class AnalysisTests(LoadedSolution fixture)
         Assert.Equal("Ready", Code.Status().Status);
         Assert.Equal(2, Code.Status().Projects.Count);
         Assert.All(Code.Status().Projects, project => Assert.Null(project.CompilationErrors));
-        Assert.DoesNotContain(AppDomain.CurrentDomain.GetAssemblies(), assembly => assembly.GetName().Name == "Microsoft.CodeAnalysis.Workspaces.MSBuild");
+        // The relation-index tests load MSBuild into this process in parallel, so check what the syntax index itself references.
+        Assert.DoesNotContain(typeof(RoslynAnalyzer).Assembly.GetReferencedAssemblies(), assembly => assembly.Name == "Microsoft.CodeAnalysis.Workspaces.MSBuild");
     }
     [Fact]
     public async Task UiCandidatesWorkWithoutAnyDeclarationIndexOrCompiler()

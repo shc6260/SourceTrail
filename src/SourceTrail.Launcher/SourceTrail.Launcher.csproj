@@ -3,5 +3,6 @@
     <!-- Windows GUI subsystem: starting this program never opens a console or terminal window. -->
     <OutputType>WinExe</OutputType>
     <Version>3.4.0</Version>
+    <ApplicationIcon>../SourceTrail.Mcp/sourcetrail.ico</ApplicationIcon>
   </PropertyGroup>
 </Project>
