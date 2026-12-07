@@ -6,7 +6,7 @@
   "compilationOptions": {},
   "targets": {
     ".NETCoreApp,Version=v10.0": {
-      "SourceTrail.Mcp/1.0.1": {
+      "SourceTrail.Mcp/1.0.2": {
         "dependencies": {
           "ModelContextProtocol": "2.2.0",
           "ModelContextProtocol.AspNetCore": "2.2.0",
@@ -689,7 +689,7 @@
     }
   },
   "libraries": {
-    "SourceTrail.Mcp/1.0.1": {
+    "SourceTrail.Mcp/1.0.2": {
       "type": "project",
       "serviceable": false,
       "sha512": ""
