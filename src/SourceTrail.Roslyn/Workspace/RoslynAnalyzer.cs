@@ -138,7 +138,7 @@ public sealed partial class RoslynAnalyzer(AnalysisOptions? options = null, Acti
                 .OrderByDescending(symbol => symbol.Name.Equals(query, StringComparison.OrdinalIgnoreCase) || symbol.FullName == query).ThenBy(symbol => symbol.FullName).ThenBy(symbol => symbol.File).ToArray();
             var warnings = new List<string>();
             if (prioritized) warnings.Add("Filename-prioritized declaration candidates; other files may contain additional matches. Use scoped text/reference search when exhaustive coverage is required.");
-            // A name such as Set_InfoResult also prefixes Set_InfoResultImage, Set_InfoResultTestStatus, ...
+            // A name such as Set_Order also prefixes Set_OrderImage, Set_OrderStatus, ...
             // When the exact name exists, return only it and report how many substring matches were left out.
             var exact = matches.Where(symbol => IsExactMatch(symbol, query)).ToArray();
             if (exact.Length > 0 && exact.Length < matches.Length)

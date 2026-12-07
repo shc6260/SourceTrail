@@ -28,7 +28,7 @@ $startInfo.EnvironmentVariables['Database__SqlFolder'] = ''
 $sqlFixture = Join-Path ([IO.Path]::GetTempPath()) ('SourceTrail-mcp-' + [Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($sqlFixture)
 $startInfo.EnvironmentVariables['Database__CacheDirectory'] = Join-Path $sqlFixture 'cache'
-[IO.File]::WriteAllText((Join-Path $sqlFixture 'objects.sql'), "CREATE TABLE dbo.Reception(Id int);`nGO`nCREATE PROCEDURE dbo.usp_TestSave AS EXEC dbo.usp_Inner;`nGO`nCREATE PROCEDURE dbo.usp_Inner AS INSERT dbo.Reception VALUES(1);")
+[IO.File]::WriteAllText((Join-Path $sqlFixture 'objects.sql'), "CREATE TABLE dbo.Orders(Id int);`nGO`nCREATE PROCEDURE dbo.usp_TestSave AS EXEC dbo.usp_Inner;`nGO`nCREATE PROCEDURE dbo.usp_Inner AS INSERT dbo.Orders VALUES(1);")
 $requestId = 0
 try {
     [void]$process.Start()

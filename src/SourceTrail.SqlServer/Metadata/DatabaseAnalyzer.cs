@@ -57,7 +57,7 @@ public sealed class DatabaseAnalyzer : IProcedureAnalyzer, IDisposable
             var matches = folder.Objects.Where(o => SqlFolderIndex.Key(o).Contains(query, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(SqlFolderIndex.Key).ToArray();
             var warnings = new List<string>();
-            // A name such as usp_update_InfoResult also prefixes usp_update_InfoResultImage, ...
+            // A name such as usp_update_Order also prefixes usp_update_OrderImage, ...
             // When the exact name exists, return only it and report how many substring matches were left out.
             var exact = matches.Where(o => IsExactMatch(o, query)).ToArray();
             if (exact.Length > 0 && exact.Length < matches.Length)

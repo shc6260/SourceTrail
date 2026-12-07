@@ -99,7 +99,7 @@ MCP 후보 검색 → 원문 확인 → 확인한 이름으로 MCP 재검색 순
 "검사 결과 저장" 조사에서 MCP가 막힌 네 곳을 보완했습니다. 도구 이름·인자는 같고, 응답에 필드가 추가됐습니다.
 
 - `find_ui_actions`: 업무 문장에 화면에 없는 단어가 섞여도 후보를 찾고, 한글 합성어 안의 단어도 찾습니다. 응답에 unmatchedTerms를 추가했습니다. 세 단어 이상일 때는 많은 화면에 나오는 단어와 앞쪽 수식어의 점수를 낮춥니다.
-- `find_symbol`: 이름이 정확히 같은 선언만 우선 반환합니다(`Set_InfoResult` 4,323건 → 68건). 부모 타입에 선언된 멤버를 찾습니다.
+- `find_symbol`: 이름이 정확히 같은 선언만 우선 반환합니다(`Set_Order` 4,323건 → 68건). 부모 타입에 선언된 멤버를 찾습니다.
 - `get_symbol_overview`: baseTypes를 추가했습니다.
 - `find_database_calls`: 파일명이 다른 DataSet Designer 파일의 Adapter를 찾고, Adapter의 직접 SQL을 AdapterSqlCandidate로 반환합니다.
 

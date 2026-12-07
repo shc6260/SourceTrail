@@ -87,7 +87,7 @@ public sealed partial class RoslynAnalyzer
                     stem.Length >= 3 && Path.GetFileName(source.File).Contains(stem, StringComparison.OrdinalIgnoreCase)).ToArray())
                     await ReadAdapterAsync(adapter);
                 // Generated adapters share one DataSet Designer file whose name rarely contains the adapter's stem
-                // (InfoResultImageTableAdapter lives in DSInfoResult.Designer.cs). Fall back to a text search for the class.
+                // (OrderImageTableAdapter lives in DSOrder.Designer.cs). Fall back to a text search for the class.
                 if (!foundAdapter)
                 {
                     var candidates = await SourceCandidatesAsync("class " + adapterType, token);

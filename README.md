@@ -548,9 +548,9 @@ V2 1.0.0 수치는 [성능 비교 (V2 1.0.0)](#성능-비교-v2-100)에 있습�
 
 | 프로시저 사용처 조회 | 3.0.0 | 3.1.0 |
 |---|---:|---:|
-| `usp_delete_InfoReceptionItem` 첫 호출 | 70.573초 | 1.589초 |
+| `usp_delete_OrderItem` 첫 호출 | 70.573초 | 1.589초 |
 | 같은 조회 반복 | 24.187초 | 0.335초 |
-| `usp_insert_SmartInfoReception` | 25.755초 | 0.494초 |
+| `usp_insert_Order` | 25.755초 | 0.494초 |
 
 반환한 후보 수와 위치는 같았습니다(각 2건, 2건). `find_reference_candidates`도 같은 방식으로 바꿨습니다.
 

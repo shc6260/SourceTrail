@@ -16,7 +16,7 @@ public sealed class SqlFolderTests : IDisposable
     [Fact]
     public async Task ParsesActualDefinitionsAndWriteRelationsInMultiObjectFile()
     {
-        Write("arbitrary.sql", "USE Demo;\nGO\nCREATE TABLE dbo.Reception(Id int NOT NULL, Name nvarchar(50) NULL);\nGO\nCREATE PROCEDURE dbo.usp_Save @Id int AS INSERT dbo.Reception(Id) VALUES(@Id);\nGO\nCREATE VIEW dbo.V AS SELECT Id FROM dbo.Reception;");
+        Write("arbitrary.sql", "USE Demo;\nGO\nCREATE TABLE dbo.Orders(Id int NOT NULL, Name nvarchar(50) NULL);\nGO\nCREATE PROCEDURE dbo.usp_Save @Id int AS INSERT dbo.Orders(Id) VALUES(@Id);\nGO\nCREATE VIEW dbo.V AS SELECT Id FROM dbo.Orders;");
         using var db = new DatabaseAnalyzer(Options);
         var state = await db.SelectAsync("SqlFiles", Scripts, default);
         Assert.True(state.Objects == 3, string.Join(" | ", state.Warnings));
@@ -26,8 +26,8 @@ public sealed class SqlFolderTests : IDisposable
         Assert.Equal("Ready", procedure.IndexStatus);
         Assert.Equal(0, procedure.IndexWarningCount);
         Assert.Null(procedure.Definition);
-        Assert.Contains(procedure.Dependencies, d => d.Name == "Reception" && d.Access == "Insert" && d.Resolved);
-        var objects = await db.FindAsync("Reception", 0, 100, false, default);
+        Assert.Contains(procedure.Dependencies, d => d.Name == "Orders" && d.Access == "Insert" && d.Resolved);
+        var objects = await db.FindAsync("Orders", 0, 100, false, default);
         Assert.Equal(2, objects.Items.Single().Members.Count);
         Assert.False(objects.Items.Single().Members[0].Nullable);
         Assert.Null(objects.Items.Single().Definition);
@@ -198,9 +198,13 @@ public sealed class SqlFolderTests : IDisposable
         var state = await db.SelectAsync("SqlFiles", path, default);
         Assert.True(state.Files > 0); Assert.True(state.Objects > 0);
         Console.WriteLine($"SQL export: files={state.Files}, objects={state.Objects}, parsed={state.ParsedFiles}, reused={state.ReusedFiles}, diagnostics={state.Warnings.Count}");
-        var result = await db.AnalyzeAsync("dbo.usp_select_SmartInfoReception", false, default);
-        Assert.Equal("SqlFiles", result.Source); Assert.NotEqual("NotFoundInProvidedFiles", result.Status);
-        Console.WriteLine($"Sample procedure status={result.Status}; dependencies={result.Dependencies.Count}");
+        var sample = Environment.GetEnvironmentVariable("SOURCETRAIL_TEST_SQL_PROCEDURE");
+        if (!string.IsNullOrWhiteSpace(sample))
+        {
+            var result = await db.AnalyzeAsync(sample, false, default);
+            Assert.Equal("SqlFiles", result.Source); Assert.NotEqual("NotFoundInProvidedFiles", result.Status);
+            Console.WriteLine($"Sample procedure status={result.Status}; dependencies={result.Dependencies.Count}");
+        }
         using var reopened = new DatabaseAnalyzer(Options);
         var reused = await reopened.SelectAsync("SqlFiles", path, default);
         Assert.Equal(state.Files, reused.ReusedFiles);
