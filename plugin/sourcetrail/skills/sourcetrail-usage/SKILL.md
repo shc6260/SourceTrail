@@ -27,10 +27,18 @@ description: SourceTrail MCP(find_symbol, find_ui_actions, find_sql_object, find
 
 1. C# 호출 흐름은 `find_symbol`이 준 관계 키를 `get_relations`에 넘겨 한 단계씩 따라간다. `find_database_calls`는 관계 색인이 없을 때만 보조로 쓴다.
 2. MCP로 후보를 찾고, 필요한 원문에서 실제 이름·인수·조건을 확인한 뒤 다음 연결만 따라간다.
-3. 반환된 id·키·원문을 그대로 재사용한다. 도구가 준 원문 구간을 Read로 다시 읽지 않고, 확인한 연결을 다른 검색으로 재검증하지 않는다.
+3. 반환된 id·키·원문을 그대로 재사용한다. 도구가 준 원문 구간을 Read나 다른 검색 도구로 다시 읽지 않고, 확인한 연결(예: `find_procedure_usage`가 준 호출 위치)을 다른 검색으로 재검증하지 않는다.
 4. 이름이나 폴더를 짐작해 미리 검색하지 않는다.
 5. `truncated`·`Partial`·`NotFound`·후보(Candidate)는 확인 필요로 적고, 찾지 않은 범위를 없다고 단정하지 않는다.
 6. 요청한 근거를 확보하면 끝낸다. 범위를 넓히거나 사용처 전체 조사(`find_reference_candidates`)가 필요하면 먼저 묻는다.
+
+## 원문 읽기
+
+응답은 기본적으로 가볍게 받고, 왕복을 줄일 때만 한 번에 넓게 읽는다.
+
+- C# 메서드 본문: `get_symbol_overview`에 `memberQuery`를 넣어 멤버 줄 번호를 먼저 얻고, 그 범위만 한 번에 읽는다. 위치를 짐작해 구간을 나눠 읽지 않는다.
+- 프로시저: 기본은 `analyze_procedure`(정의 제외)로 의존성을 보고 필요한 부분만 읽는다. 본문 여러 곳을 넓게 봐야 하면 `includeDefinition: true`로 한 번에 받는다.
+- 이어진 여러 구간은 나누지 않고 한 범위로 묶어 읽는다(`read_indexed_source`는 `maxChars`까지). `DiskMatches=false`이면 디스크 원문을 다시 확인한다.
 
 ## 주의
 
